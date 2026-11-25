@@ -38,7 +38,10 @@ Al añadir un libro con ISBN, la app consulta en segundo plano Google Books y, s
 
 ## Novedades de la versión 2.0
 - **Autor con Open Library:** si Google Books da el título pero no el autor, se completa con Open Library. Tit/Aut también reintenta los registros que tienen título pero les falta el autor.
-- **Lectura de números por cámara (experimental):** con la cámara encendida y sin código de barras legible, la app intenta leer (1) el ISBN impreso bajo las barras (se valida con su suma de control) y (2) un código de 6 dígitos escrito a mano. El número aparece en el campo y hay que pulsar Añadir. Se puede desactivar con la casilla «Leer también números». La primera vez descarga unos 7 MB (librería Tesseract, incluida en la carpeta `ocr/`) y después queda guardada en el móvil.
+- **Lectura de números por cámara (experimental):**
+  - *ISBN impreso:* con la cámara encendida y sin código de barras legible, la app intenta leer el ISBN impreso bajo las barras (se valida con su suma de control). Se puede desactivar con la casilla «Leer el ISBN impreso automáticamente».
+  - *Código de 6 dígitos escrito a mano:* encuadra los 6 dígitos en la ventana de la cámara y **toca la imagen**. La app congela el fotograma, lo prepara y lo lee de varias formas; el número aparece en el campo y hay que revisarlo y pulsar Añadir. Si en la imagen hay un ISBN impreso legible, da prioridad al ISBN.
+  - La primera vez descarga unos 7 MB (librería Tesseract, en la carpeta `ocr/`) y después queda guardada en el móvil.
 - **Compartir al exportar:** tras guardar el Excel en Descargas, se abre el menú de compartir del móvil con el archivo adjunto (WhatsApp, Telegram, Drive…). Se desactiva con la casilla «Compartir el Excel al exportar» (pestaña Registros).
 - Al subir la app hay que subir también la carpeta `ocr/` completa.
 
@@ -47,4 +50,4 @@ Al añadir un libro con ISBN, la app consulta en segundo plano Google Books y, s
   datos de Chrome o desinstalas la app, se pierden: exporta con frecuencia.
 - Los datos no se comparten entre dispositivos.
 - Para actualizar la app, sube los archivos de nuevo y cambia el nombre de la caché en
-  `sw.js` (`libros-v20` por `libros-v21`).
+  `sw.js` (`libros-v21` por `libros-v22`).

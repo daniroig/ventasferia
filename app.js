@@ -489,6 +489,7 @@
       }
     } catch (e) {}
     showCamOn(true);
+    $('cam').tabIndex = 0;
     scanning = true;
     if ('BarcodeDetector' in window) startNative(); else startFallback();
     ocrFailed = false;
@@ -627,55 +628,168 @@
     return ocrCanvas;
   }
 
-  // Analiza el resultado del OCR y devuelve { key, kind: 'isbn'|'code', value } o null.
-  function ocrCandidate(data) {
+  // Analiza el resultado del OCR: { isbn: '978…' | null, codes: [{ v, conf }], anyLong }.
+  // Las líneas con exactamente 6 dígitos son candidatos a código manual; anyLong avisa de líneas largas (un ISBN a medio leer).
+  function ocrParse(data) {
+    var out = { isbn: null, codes: [], anyLong: false };
     var lines = (data && data.lines) || [];
-    var code = null, anyLong = false;
-    for (var i = 0; i < lines.length; i++) {
-      var ws = (lines[i].words || []).filter(function (w) { return /\d/.test(w.text); });
-      if (!ws.length) continue;
+    lines.forEach(function (line) {
+      var ws = (line.words || []).filter(function (w) { return /\d/.test(w.text); });
+      if (!ws.length) return;
       var digits = ws.map(function (w) { return w.text.replace(/\D/g, ''); }).join('');
       var conf = ws.reduce(function (s, w) { return s + (w.confidence || 0); }, 0) / ws.length;
-      for (var k = 0; k + 13 <= digits.length; k++) {
-        var cand = digits.substr(k, 13);
-        if (L.isBookISBN(cand)) return { key: 'I' + cand, kind: 'isbn', value: cand };
-      }
-      // El primer dígito del ISBN va separado del resto bajo las barras y el OCR a veces lo pierde:
-      // si salen 12 dígitos que empiezan por 78 o 79, se prueba con el 9 delante (la suma de control lo valida).
-      for (var j = 0; j + 12 <= digits.length; j++) {
-        var rest = digits.substr(j, 12);
-        if (/^7[89]/.test(rest) && L.isBookISBN('9' + rest)) {
-          return { key: 'I9' + rest, kind: 'isbn', value: '9' + rest };
+      if (!out.isbn) {
+        for (var k = 0; k + 13 <= digits.length; k++) {
+          var cand = digits.substr(k, 13);
+          if (L.isBookISBN(cand)) { out.isbn = cand; break; }
         }
       }
-      if (digits.length >= 8) anyLong = true;
-      if (!code && digits.length === 6 && ws.length <= 6 && conf >= 45) code = digits;
-    }
-    // Un código de 6 dígitos solo se acepta si no hay una línea larga (un ISBN a medio leer).
-    return code && !anyLong ? { key: 'C' + code, kind: 'code', value: code } : null;
+      if (!out.isbn) {
+        // El primer dígito del ISBN va separado del resto bajo las barras y el OCR a veces lo pierde:
+        // si salen 12 dígitos que empiezan por 78 o 79, se prueba con el 9 delante (la suma de control lo valida).
+        for (var j = 0; j + 12 <= digits.length; j++) {
+          var rest = digits.substr(j, 12);
+          if (/^7[89]/.test(rest) && L.isBookISBN('9' + rest)) { out.isbn = '9' + rest; break; }
+        }
+      }
+      if (digits.length >= 8) out.anyLong = true;
+      if (digits.length === 6) out.codes.push({ v: digits, conf: conf });
+    });
+    return out;
   }
 
+  // En directo solo se buscan ISBN impresos (se validan con su suma de control).
   function ocrHandle(data) {
-    var c = ocrCandidate(data), now = Date.now();
-    if (!c) { if (now - ocrHist.t > 2500) ocrHist = { key: '', n: 0, t: 0 }; return; }
-    if (c.key === ocrHist.key && now - ocrHist.t < 2500) ocrHist.n++;
-    else ocrHist = { key: c.key, n: 1, t: now };
+    var p = ocrParse(data), now = Date.now();
+    if (!p.isbn) { if (now - ocrHist.t > 2500) ocrHist = { key: '', n: 0, t: 0 }; return; }
+    if (p.isbn === ocrHist.key && now - ocrHist.t < 2500) ocrHist.n++;
+    else ocrHist = { key: p.isbn, n: 1, t: now };
     ocrHist.t = now;
-    var need = c.kind === 'isbn' ? 2 : 3; // el ISBN se valida con su suma de control; el código manuscrito pide más lecturas iguales
-    if (ocrHist.n < need) return;
+    if (ocrHist.n < 2) return;
     ocrHist = { key: '', n: 0, t: 0 };
-    if (c.kind === 'isbn') handleScan(c.value); else handleCode(c.value);
+    handleScan(p.isbn);
   }
+
+
+  /* ---------- Lectura por foto: toca la imagen de la cámara ----------
+     Congela el fotograma, lo prepara de varias formas (gris con contraste y umbral adaptativo) y lo lee
+     con varios modos del OCR. Gana el número de 6 dígitos que más veces se repite. */
+  var photoBusy = false;
+
+  function snapCanvas(maxW) {
+    var vw = video.videoWidth, vh = video.videoHeight;
+    if (!vw || !vh) return null;
+    var ch = Math.min(vh, Math.round(vw * 3 / 8)), sy = Math.round((vh - ch) / 2);
+    var sc = Math.min(1.6, maxW / vw);
+    var c = document.createElement('canvas');
+    c.width = Math.round(vw * sc); c.height = Math.round(ch * sc);
+    c.getContext('2d').drawImage(video, 0, sy, vw, ch, 0, 0, c.width, c.height);
+    return c;
+  }
+
+  function grayContrast(src) {
+    var c = document.createElement('canvas'); c.width = src.width; c.height = src.height;
+    var x = c.getContext('2d');
+    try { x.filter = 'grayscale(1) contrast(1.6)'; } catch (e) {}
+    x.drawImage(src, 0, 0);
+    return c;
+  }
+
+  // Umbral adaptativo: un píxel es tinta si es bastante más oscuro que la media de su entorno.
+  function adaptive(src) {
+    var w = src.width, h = src.height;
+    var img = src.getContext('2d').getImageData(0, 0, w, h), d = img.data;
+    var g = new Float32Array(w * h), i, x, y;
+    for (i = 0; i < w * h; i++) g[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
+    var I = new Float64Array((w + 1) * (h + 1));
+    for (y = 1; y <= h; y++) {
+      var row = 0;
+      for (x = 1; x <= w; x++) { row += g[(y - 1) * w + (x - 1)]; I[y * (w + 1) + x] = I[(y - 1) * (w + 1) + x] + row; }
+    }
+    var r = Math.max(12, Math.round(w / 14));
+    for (y = 0; y < h; y++) {
+      var y0 = Math.max(0, y - r), y1 = Math.min(h, y + r + 1);
+      for (x = 0; x < w; x++) {
+        var x0 = Math.max(0, x - r), x1 = Math.min(w, x + r + 1);
+        var sum = I[y1 * (w + 1) + x1] - I[y0 * (w + 1) + x1] - I[y1 * (w + 1) + x0] + I[y0 * (w + 1) + x0];
+        var mean = sum / ((x1 - x0) * (y1 - y0));
+        var v = g[y * w + x] < mean * 0.82 ? 0 : 255;
+        d[(y * w + x) * 4] = d[(y * w + x) * 4 + 1] = d[(y * w + x) * 4 + 2] = v; d[(y * w + x) * 4 + 3] = 255;
+      }
+    }
+    var out = document.createElement('canvas'); out.width = w; out.height = h;
+    out.getContext('2d').putImageData(img, 0, 0);
+    return out;
+  }
+
+  function putRead(kind, value) {
+    lastVal = value; lastValT = Date.now();
+    if (kind === 'isbn') {
+      setScanMode();
+      field.value = value;
+    } else {
+      manual = true;
+      field.readOnly = false; field.maxLength = 6; field.placeholder = 'Código de 6 dígitos';
+      field.value = value;
+    }
+    refreshEntry();
+    beep();
+    var cam = $('cam');
+    cam.classList.add('hit');
+    setTimeout(function () { cam.classList.remove('hit'); }, 500);
+  }
+
+  async function photoRead() {
+    if (photoBusy || !scanning || !stream) return;
+    photoBusy = true;
+    try { video.pause(); } catch (e) {}
+    toast('Leyendo…');
+    try {
+      var w = await loadOcr();
+      var src = snapCanvas(1600);
+      if (!src) throw new Error('sin imagen');
+      var A = grayContrast(src), B = adaptive(A);
+      var passes = [[A, '11'], [A, '7'], [B, '11'], [B, '7'], [B, '6']];
+      var isbn = null, tally = {};
+      for (var i = 0; i < passes.length && !isbn; i++) {
+        await w.setParameters({ tessedit_pageseg_mode: passes[i][1] });
+        var r = await w.recognize(passes[i][0]);
+        var p = ocrParse(r.data);
+        if (p.isbn) { isbn = p.isbn; break; }
+        if (!p.anyLong) p.codes.forEach(function (c) {
+          var t = tally[c.v] || (tally[c.v] = { n: 0, conf: 0 });
+          t.n++; t.conf += c.conf;
+        });
+      }
+      try { await w.setParameters({ tessedit_pageseg_mode: '11' }); } catch (e) {}
+      if (isbn) { putRead('isbn', isbn); toast('ISBN leído. Revisa y pulsa Añadir.'); }
+      else {
+        var best = null;
+        Object.keys(tally).forEach(function (k) {
+          if (!best || tally[k].n > tally[best].n || (tally[k].n === tally[best].n && tally[k].conf > tally[best].conf)) best = k;
+        });
+        if (best) { putRead('code', best); toast('Leído ' + best + '. Revisa los dígitos y pulsa Añadir.'); }
+        else toast('No se pudo leer. Acerca los dígitos, con buena luz, y toca otra vez.');
+      }
+    } catch (e) {
+      toast(ocrFailed ? 'No se pudo cargar el lector de números.' : 'No se pudo leer. Toca otra vez.');
+    }
+    try { if (stream) video.play(); } catch (e) {}
+    photoBusy = false;
+  }
+
+  $('cam').addEventListener('click', function () { if (scanning) photoRead(); });
+  $('cam').addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && scanning) { e.preventDefault(); photoRead(); } });
 
   function ocrTick() {
     ocrTimer = null;
     if (!scanning || !opts.ocr || ocrFailed) return;
-    if (manual || field.value) { ocrTimer = setTimeout(ocrTick, 800); return; }
+    if (photoBusy || manual || field.value) { ocrTimer = setTimeout(ocrTick, 800); return; }
     loadOcr().then(function (w) {
       if (!scanning || !opts.ocr) return;
       var c = ocrFrame();
       if (!c) return;
-      return w.recognize(c).then(function (r) { if (scanning && !manual && !field.value) ocrHandle(r.data); });
+      return w.recognize(c).then(function (r) { if (scanning && !photoBusy && !manual && !field.value) ocrHandle(r.data); });
     }).catch(function () {
       if (ocrFailed) toast('No se pudo cargar el lector de números. Se sigue leyendo solo el código de barras.');
     }).then(function () {
