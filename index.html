@@ -87,6 +87,9 @@
   }
   .cam-empty p { margin: 0; font-size: .9rem; max-width: 30ch; }
 
+  .opt { font-weight: 400; display: flex; align-items: center; gap: 10px; font-size: .85rem; color: var(--muted); min-height: 32px; }
+  .opt input { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
+
   .btn {
     font: inherit; font-weight: 600; min-height: 48px; padding: 0 18px;
     border-radius: 8px; border: 1px solid var(--line); background: var(--surface);
@@ -207,7 +210,7 @@
 <body>
 <div class="wrap">
   <header class="top">
-    <h1>Registro de libros <small class="ver">v10</small></h1>
+    <h1>Registro de libros <small class="ver">v2.0</small></h1>
   </header>
 
   <section id="view-entry" class="stack">
@@ -219,6 +222,7 @@
       </div>
     </div>
     <button type="button" class="btn primary" id="btnCam" style="width:100%">Activar cámara</button>
+    <label class="opt"><input type="checkbox" id="optOcr" checked> Leer también números (experimental)</label>
 
     <form class="card" id="isbnCard" autocomplete="off">
       <label for="isbnField">ISBN / Código</label>
@@ -270,6 +274,7 @@
       <button type="button" class="btn" id="btnFull">Exp.Full</button>
     </div>
     <p class="muted" id="pendingNote"></p>
+    <label class="opt"><input type="checkbox" id="optShare" checked> Compartir el Excel al exportar</label>
     <ul class="list" id="list"></ul>
     <p class="empty" id="emptyMsg">Aún no hay libros registrados.</p>
     <button type="button" class="btn danger small" id="btnClear" hidden>Borrar todos los registros</button>

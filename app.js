@@ -5,6 +5,12 @@
   var KEY = 'libros.v1';
   var $ = function (id) { return document.getElementById(id); };
 
+  /* ---------- Opciones (se recuerdan en este móvil) ---------- */
+  var OPTS_KEY = 'libros.opts';
+  var opts = { ocr: true, share: true };
+  try { var po = JSON.parse(localStorage.getItem(OPTS_KEY) || '{}'); if (po && typeof po === 'object') { if (po.ocr === false) opts.ocr = false; if (po.share === false) opts.share = false; } } catch (e) {}
+  function saveOpts() { try { localStorage.setItem(OPTS_KEY, JSON.stringify(opts)); } catch (e) {} }
+
   /* ---------- Almacenamiento ---------- */
   function load() {
     try {
@@ -354,6 +360,25 @@
     setTimeout(function () { cam.classList.remove('hit'); }, 500);
   }
 
+  // Un código de 6 dígitos leído por la cámara (OCR): pasa el campo a modo código con el valor ya puesto.
+  function handleCode(code) {
+    if (manual || field.value) return;
+    if (!/^\d{6}$/.test(code)) return;
+    var now = Date.now();
+    if (code === lastVal && now - lastValT < 4000) return;
+    lastVal = code; lastValT = now;
+    manual = true;
+    field.readOnly = false;
+    field.maxLength = 6;
+    field.placeholder = 'Código de 6 dígitos';
+    field.value = code;
+    refreshEntry();
+    beep();
+    var cam = $('cam');
+    cam.classList.add('hit');
+    setTimeout(function () { cam.classList.remove('hit'); }, 500);
+  }
+
   // Activa o desactiva "Añadir" y avisa si el ISBN o código ya estaba registrado.
   function refreshEntry() {
     var v = field.value;
@@ -466,6 +491,8 @@
     showCamOn(true);
     scanning = true;
     if ('BarcodeDetector' in window) startNative(); else startFallback();
+    ocrFailed = false;
+    startOcr();
   }
 
   function beepPrime() { unlockAudio(); }
@@ -528,6 +555,7 @@
   function stopCamera() {
     scanning = false;
     clearInterval(fallbackTimer); fallbackTimer = null;
+    stopOcr();
     if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
     video.srcObject = null;
     showCamOn(false);
@@ -554,10 +582,131 @@
     b.addEventListener('click', function () { showView(b.dataset.view); });
   });
 
+  /* ---------- Lectura de números por OCR (experimental) ----------
+     Cuando la cámara está activa y no se lee ningún código de barras, se intenta leer texto en la imagen:
+     - un ISBN impreso bajo las barras (13 dígitos con suma de control válida), o
+     - un código de 6 dígitos escrito a mano.
+     El resultado va al campo ISBN / Código y hay que pulsar Añadir, como siempre.
+     La librería (Tesseract) está en la carpeta ocr/ y solo se carga con la cámara encendida. */
+  var ocrWorker = null, ocrLoading = null, ocrTimer = null, ocrRunning = false, ocrFailed = false;
+  var ocrCanvas = document.createElement('canvas');
+  var ocrCtx = ocrCanvas.getContext('2d', { willReadFrequently: true });
+  var ocrHist = { key: '', n: 0, t: 0 };
+
+  function absUrl(p) { return new URL(p, location.href).href; }
+
+  function loadOcr() {
+    if (ocrWorker) return Promise.resolve(ocrWorker);
+    if (ocrLoading) return ocrLoading;
+    ocrLoading = (window.Tesseract ? Promise.resolve() : loadScript('ocr/tesseract.min.js')).then(function () {
+      return Tesseract.createWorker('eng', 1, {
+        workerPath: absUrl('ocr/worker.min.js'),
+        corePath: absUrl('ocr/core'),
+        langPath: absUrl('ocr/lang'),
+        cacheMethod: 'none', gzip: true
+      });
+    }).then(function (w) {
+      return w.setParameters({
+        tessedit_char_whitelist: '0123456789',
+        tessedit_pageseg_mode: '11',
+        user_defined_dpi: '300'
+      }).then(function () { ocrWorker = w; return w; });
+    }).catch(function (e) { ocrLoading = null; ocrFailed = true; throw e; });
+    return ocrLoading;
+  }
+
+  // Imagen para leer: solo la franja que se ve en la ventana de la cámara, en gris y con más contraste.
+  function ocrFrame() {
+    var vw = video.videoWidth, vh = video.videoHeight;
+    if (!vw || !vh) return null;
+    var ch = Math.min(vh, Math.round(vw * 3 / 8)), sy = Math.round((vh - ch) / 2);
+    var sc = Math.min(1, 1280 / vw);
+    ocrCanvas.width = Math.round(vw * sc); ocrCanvas.height = Math.round(ch * sc);
+    try { ocrCtx.filter = 'grayscale(1) contrast(1.5)'; } catch (e) {}
+    ocrCtx.drawImage(video, 0, sy, vw, ch, 0, 0, ocrCanvas.width, ocrCanvas.height);
+    return ocrCanvas;
+  }
+
+  // Analiza el resultado del OCR y devuelve { key, kind: 'isbn'|'code', value } o null.
+  function ocrCandidate(data) {
+    var lines = (data && data.lines) || [];
+    var code = null, anyLong = false;
+    for (var i = 0; i < lines.length; i++) {
+      var ws = (lines[i].words || []).filter(function (w) { return /\d/.test(w.text); });
+      if (!ws.length) continue;
+      var digits = ws.map(function (w) { return w.text.replace(/\D/g, ''); }).join('');
+      var conf = ws.reduce(function (s, w) { return s + (w.confidence || 0); }, 0) / ws.length;
+      for (var k = 0; k + 13 <= digits.length; k++) {
+        var cand = digits.substr(k, 13);
+        if (L.isBookISBN(cand)) return { key: 'I' + cand, kind: 'isbn', value: cand };
+      }
+      // El primer dígito del ISBN va separado del resto bajo las barras y el OCR a veces lo pierde:
+      // si salen 12 dígitos que empiezan por 78 o 79, se prueba con el 9 delante (la suma de control lo valida).
+      for (var j = 0; j + 12 <= digits.length; j++) {
+        var rest = digits.substr(j, 12);
+        if (/^7[89]/.test(rest) && L.isBookISBN('9' + rest)) {
+          return { key: 'I9' + rest, kind: 'isbn', value: '9' + rest };
+        }
+      }
+      if (digits.length >= 8) anyLong = true;
+      if (!code && digits.length === 6 && ws.length <= 6 && conf >= 45) code = digits;
+    }
+    // Un código de 6 dígitos solo se acepta si no hay una línea larga (un ISBN a medio leer).
+    return code && !anyLong ? { key: 'C' + code, kind: 'code', value: code } : null;
+  }
+
+  function ocrHandle(data) {
+    var c = ocrCandidate(data), now = Date.now();
+    if (!c) { if (now - ocrHist.t > 2500) ocrHist = { key: '', n: 0, t: 0 }; return; }
+    if (c.key === ocrHist.key && now - ocrHist.t < 2500) ocrHist.n++;
+    else ocrHist = { key: c.key, n: 1, t: now };
+    ocrHist.t = now;
+    var need = c.kind === 'isbn' ? 2 : 3; // el ISBN se valida con su suma de control; el código manuscrito pide más lecturas iguales
+    if (ocrHist.n < need) return;
+    ocrHist = { key: '', n: 0, t: 0 };
+    if (c.kind === 'isbn') handleScan(c.value); else handleCode(c.value);
+  }
+
+  function ocrTick() {
+    ocrTimer = null;
+    if (!scanning || !opts.ocr || ocrFailed) return;
+    if (manual || field.value) { ocrTimer = setTimeout(ocrTick, 800); return; }
+    loadOcr().then(function (w) {
+      if (!scanning || !opts.ocr) return;
+      var c = ocrFrame();
+      if (!c) return;
+      return w.recognize(c).then(function (r) { if (scanning && !manual && !field.value) ocrHandle(r.data); });
+    }).catch(function () {
+      if (ocrFailed) toast('No se pudo cargar el lector de números. Se sigue leyendo solo el código de barras.');
+    }).then(function () {
+      if (scanning && opts.ocr && !ocrFailed) ocrTimer = setTimeout(ocrTick, 250);
+    });
+  }
+
+  function startOcr() {
+    if (!opts.ocr || ocrFailed || ocrTimer) return;
+    ocrHist = { key: '', n: 0, t: 0 };
+    ocrTimer = setTimeout(ocrTick, 600);
+  }
+
+  function stopOcr() {
+    clearTimeout(ocrTimer); ocrTimer = null;
+    var w = ocrWorker; ocrWorker = null; ocrLoading = null;
+    if (w) { try { w.terminate(); } catch (e) {} }
+  }
+
+  $('optOcr').checked = opts.ocr;
+  $('optOcr').addEventListener('change', function () {
+    opts.ocr = this.checked; saveOpts();
+    if (!opts.ocr) stopOcr(); else if (scanning) { ocrFailed = false; startOcr(); }
+  });
+  $('optShare').checked = opts.share;
+  $('optShare').addEventListener('change', function () { opts.share = this.checked; saveOpts(); });
+
   /* ---------- Título y autor (Google Books, con Open Library de respaldo) ---------- */
   var enriching = false;
 
-  function needsMeta(r) { return !!r.isbn && !r.title && !r.author; }
+  function needsMeta(r) { return !!r.isbn && (!r.title || !r.author); }
 
   function clean(t, max) {
     return String(t == null ? '' : t).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
@@ -574,27 +723,42 @@
     }, function (e) { clearTimeout(timer); throw e; });
   }
 
-  // Resuelve { status: 'found', title, author } | { status: 'none' } | { status: 'error' }.
-  function lookupBook(isbn) {
-    var errored = false;
+  function googleBook(isbn) {
     return fetchJSON('https://www.googleapis.com/books/v1/volumes?q=isbn:' + isbn +
         '&maxResults=1&fields=items(volumeInfo(title,authors))')
       .then(function (d) {
         var v = d && d.items && d.items[0] && d.items[0].volumeInfo;
         return v && clean(v.title, 300)
           ? { title: clean(v.title, 300), author: clean((v.authors || []).join(', '), 200) } : null;
-      })
+      });
+  }
+
+  function openLibBook(isbn) {
+    return fetchJSON('https://openlibrary.org/api/books?bibkeys=ISBN:' + isbn + '&format=json&jscmd=data')
+      .then(function (d) {
+        var b = d && d['ISBN:' + isbn];
+        return b && clean(b.title, 300)
+          ? { title: clean(b.title, 300),
+              author: clean((b.authors || []).map(function (x) { return x.name; }).join(', '), 200) } : null;
+      });
+  }
+
+  // Resuelve { status: 'found', title, author } | { status: 'none' } | { status: 'error' }.
+  // Google Books primero; si no da resultado, o da título pero no autor, se consulta Open Library
+  // y se combinan (lo que falte en Google se completa con Open Library).
+  function lookupBook(isbn) {
+    var errored = false;
+    return googleBook(isbn)
       .catch(function () { errored = true; return null; })
       .then(function (g) {
-        if (g) return g;
-        return fetchJSON('https://openlibrary.org/api/books?bibkeys=ISBN:' + isbn + '&format=json&jscmd=data')
-          .then(function (d) {
-            var b = d && d['ISBN:' + isbn];
-            return b && clean(b.title, 300)
-              ? { title: clean(b.title, 300),
-                  author: clean((b.authors || []).map(function (a) { return a.name; }).join(', '), 200) } : null;
-          })
-          .catch(function () { errored = true; return null; });
+        if (g && g.author) return g;
+        return openLibBook(isbn)
+          .catch(function () { errored = true; return null; })
+          .then(function (o) {
+            if (!g) return o;
+            if (!o) return g;
+            return { title: g.title || o.title, author: g.author || o.author };
+          });
       })
       .then(function (res) {
         return res ? { status: 'found', title: res.title, author: res.author }
@@ -662,8 +826,8 @@
       var cur = findRec(rec.id);
       if (!cur) { delete lookup[rec.id]; return res; }
       if (res.status === 'found') {
-        cur.title = res.title || null;
-        cur.author = res.author || null;
+        cur.title = res.title || cur.title || null;
+        cur.author = res.author || cur.author || null;
         save();
         delete lookup[cur.id];
       } else {
@@ -720,6 +884,18 @@
     a.remove();
     setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
     toast('Archivo ' + name + ' guardado en Descargas.');
+    if (opts.share) shareFile(name, blob);
+  }
+
+  // Abre el menú de compartir del móvil (WhatsApp, Telegram, Drive...) con el Excel adjunto.
+  // El archivo ya se ha guardado en Descargas; si el navegador no puede compartir archivos, no hace nada.
+  function shareFile(name, blob) {
+    try {
+      var file = new File([blob], name, { type: blob.type });
+      if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+        navigator.share({ files: [file], title: name }).catch(function () {});
+      }
+    } catch (e) {}
   }
 
   function downloadXlsx(name, list) {

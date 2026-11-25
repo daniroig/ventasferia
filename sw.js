@@ -1,4 +1,4 @@
-var CACHE = 'libros-v10';
+var CACHE = 'libros-v20';
 var SHELL = ['./', 'index.html', 'app.js', 'lib.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', function (e) {
@@ -16,7 +16,18 @@ self.addEventListener('activate', function (e) {
 // Con conexión: siempre la versión más reciente. Sin conexión: la copia guardada.
 self.addEventListener('fetch', function (e) {
   var req = e.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
+  var u = new URL(req.url);
+  if (req.method !== 'GET' || u.origin !== location.origin) return;
+  // Archivos pesados del lector de números: primero la copia guardada (se descargan una sola vez).
+  if (u.pathname.indexOf('/ocr/') >= 0) {
+    e.respondWith(caches.match(req).then(function (hit) {
+      return hit || fetch(req).then(function (res) {
+        if (res && res.ok) { var cp = res.clone(); caches.open(CACHE).then(function (c) { c.put(req, cp); }); }
+        return res;
+      });
+    }));
+    return;
+  }
   e.respondWith(
     fetch(req, { cache: 'no-cache' }).then(function (res) {
       if (res && res.ok) {

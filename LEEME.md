@@ -36,9 +36,15 @@ esta carpeta a un alojamiento gratuito. La opción más rápida:
 ## Título y autor
 Al añadir un libro con ISBN, la app consulta en segundo plano Google Books y, si no lo encuentra, Open Library (ambos gratuitos y sin clave). El resultado aparece en "Último registro", en cada fila de la lista (en una línea, con el título cortado si es largo) y en el Excel. Si no hay conexión o el libro no está en esas bases de datos, el registro se guarda igual y puedes probar más tarde con el botón Tit/Aut. Los códigos de 6 dígitos no tienen título. Los registros que ya se exportaron con Exp.New no se vuelven a incluir en Exp.New al completarles el título: usa Exp.Full.
 
+## Novedades de la versión 2.0
+- **Autor con Open Library:** si Google Books da el título pero no el autor, se completa con Open Library. Tit/Aut también reintenta los registros que tienen título pero les falta el autor.
+- **Lectura de números por cámara (experimental):** con la cámara encendida y sin código de barras legible, la app intenta leer (1) el ISBN impreso bajo las barras (se valida con su suma de control) y (2) un código de 6 dígitos escrito a mano. El número aparece en el campo y hay que pulsar Añadir. Se puede desactivar con la casilla «Leer también números». La primera vez descarga unos 7 MB (librería Tesseract, incluida en la carpeta `ocr/`) y después queda guardada en el móvil.
+- **Compartir al exportar:** tras guardar el Excel en Descargas, se abre el menú de compartir del móvil con el archivo adjunto (WhatsApp, Telegram, Drive…). Se desactiva con la casilla «Compartir el Excel al exportar» (pestaña Registros).
+- Al subir la app hay que subir también la carpeta `ocr/` completa.
+
 ## Importante
 - Los datos se guardan en el propio navegador del móvil, no en internet. Si borras los
   datos de Chrome o desinstalas la app, se pierden: exporta con frecuencia.
 - Los datos no se comparten entre dispositivos.
 - Para actualizar la app, sube los archivos de nuevo y cambia el nombre de la caché en
-  `sw.js` (`libros-v10` por `libros-v11`).
+  `sw.js` (`libros-v20` por `libros-v21`).
