@@ -90,6 +90,8 @@
   .opt { font-weight: 400; display: flex; align-items: center; gap: 10px; font-size: .85rem; color: var(--muted); min-height: 32px; }
   .opt input { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
 
+  .invbox { display: flex; flex-direction: column; gap: 6px; }
+
   .btn {
     font: inherit; font-weight: 600; min-height: 48px; padding: 0 18px;
     border-radius: 8px; border: 1px solid var(--line); background: var(--surface);
@@ -210,7 +212,7 @@
 <body>
 <div class="wrap">
   <header class="top">
-    <h1>Registro de libros <small class="ver">v11</small></h1>
+    <h1>Registro de libros <small class="ver">v2.0</small></h1>
   </header>
 
   <section id="view-entry" class="stack">
@@ -231,6 +233,7 @@
         <button type="button" class="btn kind-btn" id="kindBtn" aria-label="Forma de pago: Efectivo">E · Efectivo</button>
       </div>
       <p class="note" id="isbnNote"></p>
+      <p class="note" id="invNote"></p>
       <p class="err" id="isbnErr" role="alert"></p>
       <button type="submit" class="btn primary" id="btnAdd" disabled>Añadir</button>
     </form>
@@ -274,6 +277,9 @@
     </div>
     <p class="muted" id="pendingNote"></p>
     <label class="opt"><input type="checkbox" id="optShare" checked> Compartir el Excel al exportar</label>
+    <div class="invbox">
+      <p class="muted" id="invStatus"></p>
+    </div>
     <ul class="list" id="list"></ul>
     <p class="empty" id="emptyMsg">Aún no hay libros registrados.</p>
     <button type="button" class="btn danger small" id="btnClear" hidden>Borrar todos los registros</button>

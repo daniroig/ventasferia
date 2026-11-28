@@ -36,13 +36,17 @@ esta carpeta a un alojamiento gratuito. La opción más rápida:
 ## Título y autor
 Al añadir un libro con ISBN, la app consulta en segundo plano Google Books y, si no lo encuentra, Open Library (ambos gratuitos y sin clave). El resultado aparece en "Último registro", en cada fila de la lista (en una línea, con el título cortado si es largo) y en el Excel. Si no hay conexión o el libro no está en esas bases de datos, el registro se guarda igual y puedes probar más tarde con el botón Tit/Aut. Los códigos de 6 dígitos no tienen título. Los registros que ya se exportaron con Exp.New no se vuelven a incluir en Exp.New al completarles el título: usa Exp.Full.
 
-## Novedades de la versión 11
+## Novedades de la versión 2.0
+- **Precio desde el inventario:** la app lleva dentro el archivo `inventario.json` (generado a partir de `Inventario_Barcelona.xlsx`). Al leer un ISBN o teclear un código de 6 dígitos busca el libro y rellena el precio (editable). Si el libro tiene también el otro dato (Libro_id o isbn), lo guarda en el registro. Si no está en el inventario, avisa y deja el precio vacío. Solo se usan los libros cuyo estado es «en stock»; si un ISBN está repetido, se usa la primera fila que esté en stock. Si el libro está en el inventario pero con otro estado (vendido, desechado…), avisa y no rellena nada.
+- **Excel exportado:** entre Clave y Precio hay tres columnas nuevas con los datos originales del inventario: Libro_id, isbn y Precio_orig. Precio es el precio final (el que se haya cobrado).
 - **Autor con Open Library:** si Google Books da el título pero no el autor, se completa con Open Library. Tit/Aut también reintenta los registros que tienen título pero les falta el autor.
-- **Compartir al exportar:** tras guardar el Excel en Descargas, se abre el menú de compartir del móvil con el archivo adjunto (WhatsApp, Telegram, Drive…). Se desactiva con la casilla «Compartir el Excel al exportar» (pestaña Registros).
+- **Compartir al exportar:** tras guardar el Excel en Descargas, se abre el menú de compartir del móvil con el archivo adjunto. Se desactiva con la casilla «Compartir el Excel al exportar» (pestaña Registros).
+- **Para actualizar precios:** hay que generar un nuevo `inventario.json` a partir del Excel actualizado, subirlo junto con el resto de archivos y cambiar el nombre de la caché en `sw.js`.
+- Atención: `inventario.json` queda publicado en la web; cualquiera con la dirección podría descargarlo.
 
 ## Importante
 - Los datos se guardan en el propio navegador del móvil, no en internet. Si borras los
   datos de Chrome o desinstalas la app, se pierden: exporta con frecuencia.
 - Los datos no se comparten entre dispositivos.
 - Para actualizar la app, sube los archivos de nuevo y cambia el nombre de la caché en
-  `sw.js` (`libros-v11` por `libros-v12`).
+  `sw.js` (`libros-2-0` por `libros-2-1`).

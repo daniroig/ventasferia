@@ -1,5 +1,5 @@
-var CACHE = 'libros-v11';
-var SHELL = ['./', 'index.html', 'app.js', 'lib.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+var CACHE = 'libros-2-0';
+var SHELL = ['./', 'index.html', 'app.js', 'lib.js', 'inventario.json', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL); }));

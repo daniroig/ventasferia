@@ -75,12 +75,90 @@
     try { if (navigator.vibrate) navigator.vibrate(60); } catch (e) {}
   }
 
+  /* ---------- Inventario (Excel con Libro_id, isbn y precio) ----------
+     Va dentro de la app, en el archivo inventario.json (se genera a partir de Inventario_Barcelona.xlsx).
+     Filas: [Libro_id, isbn tal como viene en el Excel, precio, estado]. */
+  var inv = { rows: [], byId: {}, byIsbn: {}, at: null, name: '', state: 'loading' };
+
+  // Solo se usan libros cuyo estado es «en stock». Los demás se guardan aparte solo para poder avisar.
+  function isStock(r) { return String(r[3] || '').toLowerCase().replace(/_/g, ' ') === 'en stock'; }
+
+  function invIndex(rows) {
+    var byId = {}, byIsbn = {}, other = { id: {}, isbn: {} };
+    rows.forEach(function (r) {
+      var id = String(r[0]), k = L.isbn13Of(r[1]), ok = isStock(r);
+      if (ok) {
+        if (!byId[id]) byId[id] = r;           // el Libro_id no se repite; si se repitiera, vale la primera fila
+        if (k && !byIsbn[k]) byIsbn[k] = r;    // un ISBN puede repetirse: vale la primera fila que esté en stock
+      } else {
+        if (!other.id[id]) other.id[id] = r;
+        if (k && !other.isbn[k]) other.isbn[k] = r;
+      }
+    });
+    inv.rows = rows; inv.byId = byId; inv.byIsbn = byIsbn; inv.other = other;
+  }
+
+  function invReady() { return inv.rows.length > 0; }
+
+  function invStatusText() {
+    if (inv.state === 'loading') return 'Cargando inventario…';
+    if (!invReady()) return 'Inventario no disponible (se necesita conexión la primera vez).';
+    var d = inv.at ? new Date(inv.at) : null;
+    return 'Inventario: ' + inv.rows.length.toLocaleString('es-ES') + ' libros' +
+      (d && !isNaN(d) ? ' · actualizado el ' + L.fmtDate(d.getTime()) : '') + '.';
+  }
+
+  fetch('inventario.json').then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); }).then(function (d) {
+    if (d && Array.isArray(d.rows)) { invIndex(d.rows); inv.at = d.at || null; inv.name = d.name || ''; }
+  }).catch(function () {}).then(function () {
+    inv.state = 'done';
+    $('invStatus').textContent = invStatusText();
+    curInvKey = ''; refreshEntry();
+  });
+  $('invStatus').textContent = invStatusText();
+
+  // Busca el libro en el inventario. kind: 'isbn' (13 dígitos) o 'code' (6 dígitos).
+  // Devuelve null si no hay inventario; si no, { found, price, libroId, isbnInv, text, warn }.
+  function invLookup(kind, v) {
+    if (!invReady()) return null;
+    var key = kind === 'code' ? String(parseInt(v, 10)) : v;
+    var row = (kind === 'code' ? inv.byId : inv.byIsbn)[key];
+    if (!row) {
+      var o = (kind === 'code' ? inv.other.id : inv.other.isbn)[key];
+      return { found: false, warn: true,
+        text: o ? 'No consta en stock (' + (o[3] || 's/estado') + '): no se usa el inventario.' : 'No está en el inventario.' };
+    }
+    return { found: true, warn: false, price: row[2], libroId: String(row[0]), isbnInv: row[1] || null,
+      text: 'Inventario: Libro_id ' + row[0] + ' · en stock · ' + (row[2] != null ? L.fmtPrice(row[2]) + ' €' : 'sin precio') };
+  }
+
+  var curInvKey = '', curInv = null, priceAuto = false;
+
+  // Tras cambiar el campo ISBN / Código: busca en el inventario y rellena el precio (editable).
+  function invOnEntry() {
+    var v = field.value;
+    var key = manual ? (/^\d{6}$/.test(v) ? 'C' + v : '') : (L.isBookISBN(v) ? 'I' + v : '');
+    if (key === curInvKey) return;
+    curInvKey = key; curInv = null;
+    var pr = $('isbnPrice'), note = $('invNote');
+    if (priceAuto) { pr.value = ''; priceAuto = false; }
+    note.textContent = ''; note.className = 'note';
+    if (!key) return;
+    curInv = invLookup(manual ? 'code' : 'isbn', v);
+    if (!curInv) return;
+    note.textContent = curInv.text; note.className = curInv.warn ? 'err' : 'note';
+    if (curInv.price != null && pr.value.trim() === '') { pr.value = L.fmtPrice(curInv.price); priceAuto = true; }
+  }
+
   /* ---------- Registros ---------- */
   function addRecord(fields, silent) {
     var rec = {
       id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
       isbn: fields.isbn || null,
       code: fields.code || null,
+      libroId: fields.libroId || null,   // datos originales del inventario (Excel)
+      isbnInv: fields.isbnInv || null,
+      priceOrig: fields.priceOrig == null ? null : fields.priceOrig,
       price: fields.price == null ? null : fields.price,
       kind: fields.kind === 'T' ? 'T' : 'E', // E = Efectivo, T = Tarjeta
       exportedAt: null, // fecha y hora de exportación (vacío = aún no exportado)
@@ -371,6 +449,7 @@
     $('isbnNote').textContent = previous > 0
       ? 'Ya lo habías registrado ' + previous + (previous === 1 ? ' vez.' : ' veces.')
       : '';
+    invOnEntry();
     if (v === '') lastValT = Date.now(); // evita que el mismo código vuelva a aparecer al instante
   }
 
@@ -389,7 +468,7 @@
   field.addEventListener('blur', function () {
     if (manual && field.value === '') { setScanMode(); refreshEntry(); }
   });
-  $('isbnPrice').addEventListener('input', function () { $('isbnErr').textContent = ''; });
+  $('isbnPrice').addEventListener('input', function () { $('isbnErr').textContent = ''; priceAuto = false; });
   $('kindBtn').addEventListener('click', function () {
     payKind = payKind === 'E' ? 'T' : 'E';
     paintPayKind();
@@ -411,10 +490,13 @@
     if (!p) { $('isbnErr').textContent = 'Precio no válido. Ejemplo: 12,50'; return; }
     fields.price = p.value;
     fields.kind = payKind;
+    var info = invLookup(manual ? 'code' : 'isbn', v);
+    if (info && info.found) { fields.libroId = info.libroId; fields.isbnInv = info.isbnInv; fields.priceOrig = info.price; }
     var rec = addRecord(fields, true);
     if (rec) {
       field.value = '';
       $('isbnPrice').value = '';   // el precio vuelve a vacío (opcional)
+      priceAuto = false;
       payKind = 'E';               // el pago vuelve a Efectivo
       paintPayKind();
       setScanMode();               // vuelve a escanear
