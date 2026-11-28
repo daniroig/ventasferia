@@ -210,11 +210,11 @@
 <body>
 <div class="wrap">
   <header class="top">
-    <h1>Registro de libros <small class="ver">v2.1</small></h1>
+    <h1>Registro de libros <small class="ver">v11</small></h1>
   </header>
 
   <section id="view-entry" class="stack">
-    <div class="cam" id="cam" role="button" aria-label="Con la cámara encendida, toca para leer un código de 6 dígitos escrito a mano">
+    <div class="cam" id="cam">
       <video id="video" playsinline muted></video>
       <div class="guide" id="guide" hidden></div>
       <div class="cam-empty" id="camEmpty">
@@ -222,8 +222,6 @@
       </div>
     </div>
     <button type="button" class="btn primary" id="btnCam" style="width:100%">Activar cámara</button>
-    <p class="muted" id="photoHint">Código escrito a mano: encuadra los 6 dígitos y <b>toca la imagen</b> para leerlos.</p>
-    <label class="opt"><input type="checkbox" id="optOcr" checked> Leer el ISBN impreso automáticamente (experimental)</label>
 
     <form class="card" id="isbnCard" autocomplete="off">
       <label for="isbnField">ISBN / Código</label>

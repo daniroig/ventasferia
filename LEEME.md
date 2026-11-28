@@ -36,18 +36,13 @@ esta carpeta a un alojamiento gratuito. La opción más rápida:
 ## Título y autor
 Al añadir un libro con ISBN, la app consulta en segundo plano Google Books y, si no lo encuentra, Open Library (ambos gratuitos y sin clave). El resultado aparece en "Último registro", en cada fila de la lista (en una línea, con el título cortado si es largo) y en el Excel. Si no hay conexión o el libro no está en esas bases de datos, el registro se guarda igual y puedes probar más tarde con el botón Tit/Aut. Los códigos de 6 dígitos no tienen título. Los registros que ya se exportaron con Exp.New no se vuelven a incluir en Exp.New al completarles el título: usa Exp.Full.
 
-## Novedades de la versión 2.0
+## Novedades de la versión 11
 - **Autor con Open Library:** si Google Books da el título pero no el autor, se completa con Open Library. Tit/Aut también reintenta los registros que tienen título pero les falta el autor.
-- **Lectura de números por cámara (experimental):**
-  - *ISBN impreso:* con la cámara encendida y sin código de barras legible, la app intenta leer el ISBN impreso bajo las barras (se valida con su suma de control). Se puede desactivar con la casilla «Leer el ISBN impreso automáticamente».
-  - *Código de 6 dígitos escrito a mano:* encuadra los 6 dígitos en la ventana de la cámara y **toca la imagen**. La app congela el fotograma, lo prepara y lo lee de varias formas; el número aparece en el campo y hay que revisarlo y pulsar Añadir. Si en la imagen hay un ISBN impreso legible, da prioridad al ISBN.
-  - La primera vez descarga unos 7 MB (librería Tesseract, en la carpeta `ocr/`) y después queda guardada en el móvil.
 - **Compartir al exportar:** tras guardar el Excel en Descargas, se abre el menú de compartir del móvil con el archivo adjunto (WhatsApp, Telegram, Drive…). Se desactiva con la casilla «Compartir el Excel al exportar» (pestaña Registros).
-- Al subir la app hay que subir también la carpeta `ocr/` completa.
 
 ## Importante
 - Los datos se guardan en el propio navegador del móvil, no en internet. Si borras los
   datos de Chrome o desinstalas la app, se pierden: exporta con frecuencia.
 - Los datos no se comparten entre dispositivos.
 - Para actualizar la app, sube los archivos de nuevo y cambia el nombre de la caché en
-  `sw.js` (`libros-v21` por `libros-v22`).
+  `sw.js` (`libros-v11` por `libros-v12`).
