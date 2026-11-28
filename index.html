@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b6b63">
-<title>Registro de libros</title>
+<title>Venta Feria</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -60,6 +60,12 @@
     display: flex; align-items: center; justify-content: space-between;
     padding-block: 14px 10px;
   }
+  .turno { display: flex; align-items: center; gap: 6px; font-size: .85rem; font-weight: 600; color: var(--muted); }
+  .turno input { width: 9.5rem; min-width: 0; padding: 7px 9px; border: 1.5px solid var(--line, #c9d6d4); border-radius: 8px; font: inherit; font-weight: 400; background: var(--card, #fff); color: inherit; }
+  .turno input:placeholder-shown { border-color: #b3261e; }
+  .turnomsg { margin: 4px 0 10px; font-weight: 600; }
+  body.noturno #view-entry, body.noturno #view-list { opacity: .4; pointer-events: none; }
+  body.noturno nav.tabs { pointer-events: none; opacity: .6; }
   h1 { font-size: 1.25rem; margin: 0; letter-spacing: .01em; }
   .ver { font-size: .7rem; font-weight: 400; color: var(--muted); letter-spacing: .04em; margin-left: 4px; }
   .pill {
@@ -212,9 +218,11 @@
 <body>
 <div class="wrap">
   <header class="top">
-    <h1>Registro de libros <small class="ver">v2.0</small></h1>
+    <h1>Venta Feria <small class="ver">v2.1</small></h1>
+    <label class="turno"><span>Turno</span><input type="text" id="turno" maxlength="40" autocomplete="off" placeholder="obligatorio" aria-label="Turno (obligatorio)"></label>
   </header>
 
+  <p class="err turnomsg" id="turnoMsg" role="alert">Indica el turno (arriba) para empezar a usar la aplicación.</p>
   <section id="view-entry" class="stack">
     <div class="cam" id="cam">
       <video id="video" playsinline muted></video>
@@ -271,9 +279,8 @@
       <p class="muted" id="sumNote" hidden></p>
     </div>
     <div class="toolbar">
-      <button type="button" class="btn primary" id="btnNew">Exp.New</button>
       <button type="button" class="btn" id="btnMeta">Tit/Aut</button>
-      <button type="button" class="btn" id="btnFull">Exp.Full</button>
+      <button type="button" class="btn primary" id="btnFull">Exp.Full</button>
     </div>
     <p class="muted" id="pendingNote"></p>
     <label class="opt"><input type="checkbox" id="optShare" checked> Compartir el Excel al exportar</label>

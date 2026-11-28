@@ -7,9 +7,18 @@
 
   /* ---------- Opciones (se recuerdan en este móvil) ---------- */
   var OPTS_KEY = 'libros.opts';
-  var opts = { share: true };
-  try { var po = JSON.parse(localStorage.getItem(OPTS_KEY) || '{}'); if (po && po.share === false) opts.share = false; } catch (e) {}
+  var opts = { share: true, turno: '' };
+  try { var po = JSON.parse(localStorage.getItem(OPTS_KEY) || '{}'); if (po && po.share === false) opts.share = false; if (po && typeof po.turno === 'string') opts.turno = po.turno.slice(0, 40); } catch (e) {}
   function saveOpts() { try { localStorage.setItem(OPTS_KEY, JSON.stringify(opts)); } catch (e) {} }
+
+  /* ---------- Turno (obligatorio para usar la aplicación) ---------- */
+  function turnoOk() { return opts.turno.trim() !== ''; }
+  function applyTurno() {
+    var ok = turnoOk();
+    document.body.classList.toggle('noturno', !ok);
+    $('turnoMsg').hidden = ok;
+    if (!ok && typeof stopCamera === 'function') { try { stopCamera(); } catch (e) {} }
+  }
 
   /* ---------- Almacenamiento ---------- */
   function load() {
@@ -161,7 +170,6 @@
       priceOrig: fields.priceOrig == null ? null : fields.priceOrig,
       price: fields.price == null ? null : fields.price,
       kind: fields.kind === 'T' ? 'T' : 'E', // E = Efectivo, T = Tarjeta
-      exportedAt: null, // fecha y hora de exportación (vacío = aún no exportado)
       title: null,
       author: null,
       ts: Date.now()
@@ -331,9 +339,8 @@
 
   // Totales por forma de pago (en céntimos para evitar errores de redondeo) y estado de exportación.
   function renderTotals() {
-    var e = 0, t = 0, untyped = 0, pending = 0, noMeta = 0;
+    var e = 0, t = 0, untyped = 0, noMeta = 0;
     records.forEach(function (r) {
-      if (!r.exportedAt) pending++;
       if (needsMeta(r)) noMeta++;
       if (r.price == null) return;
       var c = Math.round(r.price * 100);
@@ -346,11 +353,8 @@
     var note = $('sumNote');
     note.hidden = untyped === 0;
     note.textContent = untyped + (untyped === 1 ? ' registro con precio y sin tipo E/T no entra' : ' registros con precio y sin tipo E/T no entran') + ' en los totales.';
-    $('pendingNote').textContent = records.length === 0 ? ''
-      : (pending === 0 ? 'Todos los registros están exportados.'
-        : pending + (pending === 1 ? ' registro pendiente' : ' registros pendientes') + ' de exportar.') +
-        (noMeta > 0 ? ' · ' + noMeta + ' sin título/autor.' : '');
-    $('btnNew').disabled = pending === 0;
+    $('pendingNote').textContent = noMeta > 0
+      ? noMeta + (noMeta === 1 ? ' registro sin título/autor.' : ' registros sin título/autor.') : '';
     $('btnMeta').disabled = noMeta === 0 || enriching;
     $('btnFull').disabled = records.length === 0;
   }
@@ -425,7 +429,7 @@
   }
 
   function handleScan(raw) {
-    if (manual || field.value) return;
+    if (manual || field.value || !turnoOk()) return;
     if (!L.isBookISBN(raw)) return;
     var now = Date.now();
     if (raw === lastVal && now - lastValT < 4000) return;
@@ -476,6 +480,7 @@
 
   $('isbnCard').addEventListener('submit', function (e) {
     e.preventDefault();
+    if (!turnoOk()) { applyTurno(); return; }
     var v = field.value;
     if (!v) return;
     var fields;
@@ -502,7 +507,7 @@
       setScanMode();               // vuelve a escanear
       refreshEntry();
       toast('Libro añadido.');
-      if (rec.isbn) fetchMeta(rec);
+      if (metaIsbn(rec)) fetchMeta(rec);
     }
   });
 
@@ -522,6 +527,7 @@
 
   async function startCamera() {
     if (stream || starting) return;
+    if (!turnoOk()) return;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       camMessage('Este navegador no permite usar la cámara. Abre la app desde Chrome con una dirección https.');
       return;
@@ -645,7 +651,9 @@
   /* ---------- Título y autor (Google Books, con Open Library de respaldo) ---------- */
   var enriching = false;
 
-  function needsMeta(r) { return !!r.isbn && (!r.title || !r.author); }
+  // ISBN con el que buscar título y autor: el escaneado o, en un código manual, el del inventario.
+  function metaIsbn(r) { return r.isbn || (r.isbnInv ? L.isbn13Of(r.isbnInv) : null) || null; }
+  function needsMeta(r) { return !!metaIsbn(r) && (!r.title || !r.author); }
 
   function clean(t, max) {
     return String(t == null ? '' : t).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
@@ -731,7 +739,7 @@
   function renderLastBook() {
     var box = $('lastBook');
     var rec = lastId ? findRec(lastId) : null;
-    if (!rec || !rec.isbn) { box.hidden = true; return; }
+    if (!rec || !metaIsbn(rec)) { box.hidden = true; return; }
     var st = lookup[rec.id], msg = '';
     if (!rec.title && !rec.author) {
       msg = st === 'busy' ? 'Buscando título y autor…'
@@ -761,7 +769,7 @@
   function fetchMeta(rec) {
     lookup[rec.id] = 'busy';
     renderLastBook();
-    return lookupBook(rec.isbn).then(function (res) {
+    return lookupBook(metaIsbn(rec)).then(function (res) {
       var cur = findRec(rec.id);
       if (!cur) { delete lookup[rec.id]; return res; }
       if (res.status === 'found') {
@@ -837,6 +845,10 @@
     } catch (e) {}
   }
 
+  $('turno').value = opts.turno;
+  $('turno').addEventListener('input', function () {
+    opts.turno = this.value.slice(0, 40); saveOpts(); applyTurno();
+  });
   $('optShare').checked = opts.share;
   $('optShare').addEventListener('change', function () { opts.share = this.checked; saveOpts(); });
 
@@ -852,22 +864,18 @@
     }
   }
 
-  // Export Nuevos: solo los registros sin Fecha_Hora_Export. Todos reciben el mismo instante.
-  $('btnNew').addEventListener('click', function () {
-    var pend = records.filter(function (r) { return !r.exportedAt; });
-    if (!pend.length) { toast('No hay registros nuevos.'); return; }
-    var when = Date.now();
-    var copy = pend.map(function (r) { return Object.assign({}, r, { exportedAt: when }); });
-    if (!downloadXlsx('libros_nuevos_' + stamp() + '.xlsx', copy)) return;
-    pend.forEach(function (r) { r.exportedAt = when; });
-    save();
-    renderList();
-  });
+  // Nombre de archivo seguro a partir del texto del turno.
+  function turnoSlug() {
+    return opts.turno.trim().replace(/[\\\/:*?"<>|\u0000-\u001F]/g, '').replace(/\s+/g, '_').slice(0, 40);
+  }
 
-  // Export Completo: todos los registros con todos los campos; no cambia su estado de exportación.
+  // Exportar: siempre todos los registros. Todos llevan el mismo instante en Fecha_Hora_Export.
   $('btnFull').addEventListener('click', function () {
+    if (!turnoOk()) return;
     if (!records.length) return;
-    downloadXlsx('libros_completo_' + stamp() + '.xlsx', records);
+    var when = Date.now();
+    var copy = records.map(function (r) { return Object.assign({}, r, { exportedAt: when }); });
+    downloadXlsx('libros_' + stamp() + '_' + turnoSlug() + '.xlsx', copy);
   });
 
   // Borrar todo: dos pulsaciones y después un diálogo Sí / No (No es la opción por defecto).
@@ -896,6 +904,7 @@
   /* ---------- Inicio ---------- */
   renderList();
   renderLast(0);
+  applyTurno();
 
   // Si ya diste permiso de cámara antes, se activa sola.
   try {

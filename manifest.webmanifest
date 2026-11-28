@@ -1,5 +1,5 @@
 {
-  "name": "Registro de libros",
+  "name": "Venta Feria",
   "short_name": "Libros",
   "description": "Escanea el ISBN de libros, apunta el precio y exporta a Excel o CSV.",
   "lang": "es",
