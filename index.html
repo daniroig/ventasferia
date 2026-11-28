@@ -123,6 +123,10 @@
   }
   input.mono { font-family: var(--mono); letter-spacing: .12em; font-size: 1.15rem; }
   .unit { color: var(--muted); }
+  #driveStatus { margin: 0 0 6px; font-size: .8rem; }
+  #driveStatus.ok { color: var(--ok); }
+  #driveStatus.err { color: var(--danger); }
+  #btnDriveRetry { margin-bottom: 8px; }
   .err { color: var(--danger); margin: 0; min-height: 1.2em; font-size: .9rem; }
   .muted { color: var(--muted); font-size: .9rem; margin: 0; }
 
@@ -218,7 +222,7 @@
 <body>
 <div class="wrap">
   <header class="top">
-    <h1>Venta Feria <small class="ver">v2.1</small></h1>
+    <h1>Venta Feria <small class="ver">v2.2</small></h1>
     <label class="turno"><span>Turno</span><input type="text" id="turno" maxlength="40" autocomplete="off" placeholder="obligatorio" aria-label="Turno (obligatorio)"></label>
   </header>
 
@@ -284,6 +288,9 @@
     </div>
     <p class="muted" id="pendingNote"></p>
     <label class="opt"><input type="checkbox" id="optShare" checked> Compartir el Excel al exportar</label>
+    <label class="opt"><input type="checkbox" id="optDrive" checked> Enviar una copia a Drive al exportar</label>
+    <p class="muted" id="driveStatus"></p>
+    <button type="button" class="btn" id="btnDriveRetry" hidden>Reintentar envío a Drive</button>
     <div class="invbox">
       <p class="muted" id="invStatus"></p>
     </div>

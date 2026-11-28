@@ -35,6 +35,10 @@ esta carpeta a un alojamiento gratuito. La opción más rápida:
 ## Título y autor
 Al añadir un libro con ISBN, la app consulta en segundo plano Google Books y, si no lo encuentra, Open Library (ambos gratuitos y sin clave). El resultado aparece en "Último registro", en cada fila de la lista (en una línea, con el título cortado si es largo) y en el Excel. Si no hay conexión o el libro no está en esas bases de datos, el registro se guarda igual y puedes probar más tarde con el botón Tit/Aut. Los códigos de 6 dígitos usan el ISBN del inventario (si lo tiene) para buscar título y autor.
 
+## Novedades de la versión 2.2
+
+- Casilla **Enviar una copia a Drive al exportar** (marcada por defecto): tras guardar el Excel, la app lo envía a una carpeta de Google Drive mediante un script de Apps Script (`DRIVE_URL` y `DRIVE_KEY` al principio del bloque «Copia a Google Drive» de `app.js`). Muestra el estado del envío y un botón **Reintentar**. Necesita internet; sin conexión el Excel queda igualmente en Descargas.
+
 ## Novedades de la versión 2.1
 
 - Cabecera **Venta Feria** y campo **Turno** obligatorio: sin turno la app está bloqueada. El turno se añade al final del nombre del Excel (`libros_AAAA-MM-DD_HHMM_Turno.xlsx`) y se recuerda en el móvil.
@@ -54,4 +58,4 @@ Al añadir un libro con ISBN, la app consulta en segundo plano Google Books y, s
   datos de Chrome o desinstalas la app, se pierden: exporta con frecuencia.
 - Los datos no se comparten entre dispositivos.
 - Para actualizar la app, sube los archivos de nuevo y cambia el nombre de la caché en
-  `sw.js` (`libros-2-1` por `libros-2-2`).
+  `sw.js` (`libros-2-2` por `libros-2-3`).

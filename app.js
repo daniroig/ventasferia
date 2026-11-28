@@ -7,8 +7,8 @@
 
   /* ---------- Opciones (se recuerdan en este móvil) ---------- */
   var OPTS_KEY = 'libros.opts';
-  var opts = { share: true, turno: '' };
-  try { var po = JSON.parse(localStorage.getItem(OPTS_KEY) || '{}'); if (po && po.share === false) opts.share = false; if (po && typeof po.turno === 'string') opts.turno = po.turno.slice(0, 40); } catch (e) {}
+  var opts = { share: true, turno: '', drive: true };
+  try { var po = JSON.parse(localStorage.getItem(OPTS_KEY) || '{}'); if (po && po.share === false) opts.share = false; if (po && po.drive === false) opts.drive = false; if (po && typeof po.turno === 'string') opts.turno = po.turno.slice(0, 40); } catch (e) {}
   function saveOpts() { try { localStorage.setItem(OPTS_KEY, JSON.stringify(opts)); } catch (e) {} }
 
   /* ---------- Turno (obligatorio para usar la aplicación) ---------- */
@@ -832,6 +832,56 @@
     setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
     toast('Archivo ' + name + ' guardado en Descargas.');
     if (opts.share) shareFile(name, blob);
+    if (opts.drive) sendToDrive(name, blob);
+  }
+
+  /* ---------- Copia a Google Drive (script de Apps Script) ---------- */
+  var DRIVE_URL = 'https://script.google.com/macros/s/AKfycbzun_D90egnS0eENNF1OL6HkY_Mc42bDWM4u5nhB1CbVn03uZ8yrxr2QjAEKRBlTZNxVA/exec';
+  var DRIVE_KEY = 'AidaMercadillo26';
+  var driveFailed = null; // {name, blob} del último envío no confirmado
+
+  function driveStatus(text, cls, retry) {
+    var el = $('driveStatus');
+    el.className = 'muted' + (cls ? ' ' + cls : '');
+    el.textContent = text;
+    $('btnDriveRetry').hidden = !retry;
+  }
+
+  function blobToBase64(blob) {
+    return new Promise(function (resolve, reject) {
+      var fr = new FileReader();
+      fr.onload = function () { resolve(String(fr.result).split(',')[1] || ''); };
+      fr.onerror = function () { reject(fr.error); };
+      fr.readAsDataURL(blob);
+    });
+  }
+
+  function sendToDrive(name, blob) {
+    driveFailed = null;
+    driveStatus('Drive: enviando ' + name + '…', '', false);
+    var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 45000);
+    blobToBase64(blob).then(function (b64) {
+      return fetch(DRIVE_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ key: DRIVE_KEY, name: name, data: b64 }),
+        signal: ctrl ? ctrl.signal : undefined
+      });
+    }).then(function (res) { return res.json(); }).then(function (j) {
+      clearTimeout(timer);
+      if (j && j.ok) {
+        driveStatus('Drive: enviado a las ' + new Date().toTimeString().slice(0, 8) + ' (' + (j.name || name) + ').', 'ok', false);
+        toast('Copia enviada a Drive.');
+      } else {
+        driveFailed = { name: name, blob: blob };
+        driveStatus('Drive: no enviado (' + ((j && j.error) || 'error desconocido') + ').', 'err', true);
+      }
+    }).catch(function () {
+      clearTimeout(timer);
+      driveFailed = { name: name, blob: blob };
+      driveStatus('Drive: no se pudo confirmar el envío (¿sin conexión?). El Excel sí está en Descargas.', 'err', true);
+    });
   }
 
   // Abre el menú de compartir del móvil (WhatsApp, Telegram, Drive...) con el Excel adjunto.
@@ -848,6 +898,11 @@
   $('turno').value = opts.turno;
   $('turno').addEventListener('input', function () {
     opts.turno = this.value.slice(0, 40); saveOpts(); applyTurno();
+  });
+  $('optDrive').checked = opts.drive;
+  $('optDrive').addEventListener('change', function () { opts.drive = this.checked; saveOpts(); });
+  $('btnDriveRetry').addEventListener('click', function () {
+    if (driveFailed) sendToDrive(driveFailed.name, driveFailed.blob);
   });
   $('optShare').checked = opts.share;
   $('optShare').addEventListener('change', function () { opts.share = this.checked; saveOpts(); });
