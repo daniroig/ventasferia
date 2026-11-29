@@ -7,8 +7,8 @@
 
   /* ---------- Opciones (se recuerdan en este móvil) ---------- */
   var OPTS_KEY = 'libros.opts';
-  var opts = { share: true, turno: '', drive: true };
-  try { var po = JSON.parse(localStorage.getItem(OPTS_KEY) || '{}'); if (po && po.share === false) opts.share = false; if (po && po.drive === false) opts.drive = false; if (po && typeof po.turno === 'string') opts.turno = po.turno.slice(0, 40); } catch (e) {}
+  var opts = { turno: '', drive: true };
+  try { var po = JSON.parse(localStorage.getItem(OPTS_KEY) || '{}'); if (po && po.drive === false) opts.drive = false; if (po && typeof po.turno === 'string') opts.turno = po.turno.slice(0, 40); } catch (e) {}
   function saveOpts() { try { localStorage.setItem(OPTS_KEY, JSON.stringify(opts)); } catch (e) {} }
 
   /* ---------- Turno (obligatorio para usar la aplicación) ---------- */
@@ -357,6 +357,7 @@
       ? noMeta + (noMeta === 1 ? ' registro sin título/autor.' : ' registros sin título/autor.') : '';
     $('btnMeta').disabled = noMeta === 0 || enriching;
     $('btnFull').disabled = records.length === 0;
+    $('btnClose').disabled = records.length === 0;
   }
 
   function lastSummary(rec) {
@@ -831,8 +832,6 @@
     a.remove();
     setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
     toast('Archivo ' + name + ' guardado en Descargas.');
-    if (opts.share) shareFile(name, blob);
-    if (opts.drive) sendToDrive(name, blob);
   }
 
   /* ---------- Copia a Google Drive (script de Apps Script) ---------- */
@@ -856,12 +855,19 @@
     });
   }
 
-  function sendToDrive(name, blob) {
+  // Envía el Excel al script de Drive. Devuelve una promesa con true (confirmado) o false.
+  // quiet = true: no ofrece el botón Reintentar (lo usa el cierre de turno).
+  function sendToDrive(name, blob, quiet) {
     driveFailed = null;
     driveStatus('Drive: enviando ' + name + '…', '', false);
     var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
     var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 45000);
-    blobToBase64(blob).then(function (b64) {
+    function fail(msg) {
+      if (!quiet) driveFailed = { name: name, blob: blob };
+      driveStatus(msg, 'err', !quiet);
+      return false;
+    }
+    return blobToBase64(blob).then(function (b64) {
       return fetch(DRIVE_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -872,27 +878,26 @@
       clearTimeout(timer);
       if (j && j.ok) {
         driveStatus('Drive: enviado a las ' + new Date().toTimeString().slice(0, 8) + ' (' + (j.name || name) + ').', 'ok', false);
-        toast('Copia enviada a Drive.');
-      } else {
-        driveFailed = { name: name, blob: blob };
-        driveStatus('Drive: no enviado (' + ((j && j.error) || 'error desconocido') + ').', 'err', true);
+        return true;
       }
+      return fail('Drive: no enviado (' + ((j && j.error) || 'error desconocido') + ').');
     }).catch(function () {
       clearTimeout(timer);
-      driveFailed = { name: name, blob: blob };
-      driveStatus('Drive: no se pudo confirmar el envío (¿sin conexión?). El Excel sí está en Descargas.', 'err', true);
+      return fail('Drive: no se pudo confirmar el envío (¿sin conexión?). El Excel sí está en Descargas.');
     });
   }
 
-  // Abre el menú de compartir del móvil (WhatsApp, Telegram, Drive...) con el Excel adjunto.
-  // El archivo ya se ha guardado en Descargas; si el navegador no puede compartir archivos, no hace nada.
-  function shareFile(name, blob) {
-    try {
-      var file = new File([blob], name, { type: blob.type });
-      if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
-        navigator.share({ files: [file], title: name }).catch(function () {});
-      }
-    } catch (e) {}
+  // Diálogo Sí / No. Devuelve una promesa con true o false (No es la opción por defecto).
+  function askYesNo(title, text) {
+    return new Promise(function (resolve) {
+      var d = $('askDlg');
+      $('askTitle').textContent = title; $('askText').textContent = text;
+      function done(v) { $('askYes').onclick = $('askNo').onclick = null; d.close(); resolve(v); }
+      $('askYes').onclick = function () { done(true); };
+      $('askNo').onclick = function () { done(false); };
+      d.oncancel = function (ev) { ev.preventDefault(); done(false); };
+      d.showModal(); $('askNo').focus();
+    });
   }
 
   $('turno').value = opts.turno;
@@ -904,18 +909,14 @@
   $('btnDriveRetry').addEventListener('click', function () {
     if (driveFailed) sendToDrive(driveFailed.name, driveFailed.blob);
   });
-  $('optShare').checked = opts.share;
-  $('optShare').addEventListener('change', function () { opts.share = this.checked; saveOpts(); });
 
-  function downloadXlsx(name, list) {
+  // Genera el .xlsx; devuelve el Blob o null si falla.
+  function buildXlsx(list) {
     try {
-      download(name, new Blob([L.toXLSX(list)], {
-        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-      }));
-      return true;
+      return new Blob([L.toXLSX(list)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     } catch (e) {
       toast('No se pudo generar el Excel.');
-      return false;
+      return null;
     }
   }
 
@@ -924,13 +925,46 @@
     return opts.turno.trim().replace(/[\\\/:*?"<>|\u0000-\u001F]/g, '').replace(/\s+/g, '_').slice(0, 40);
   }
 
-  // Exportar: siempre todos los registros. Todos llevan el mismo instante en Fecha_Hora_Export.
-  $('btnFull').addEventListener('click', function () {
-    if (!turnoOk()) return;
-    if (!records.length) return;
+  // Todos los registros con el mismo instante en Fecha_Hora_Export.
+  function exportCopy(list) {
     var when = Date.now();
-    var copy = records.map(function (r) { return Object.assign({}, r, { exportedAt: when }); });
-    downloadXlsx('libros_' + stamp() + '_' + turnoSlug() + '.xlsx', copy);
+    return list.map(function (r) { return Object.assign({}, r, { exportedAt: when }); });
+  }
+
+  // Export: siempre todos los registros. Se guarda en Descargas y, si está marcado, se envía a Drive.
+  $('btnFull').addEventListener('click', function () {
+    if (!turnoOk() || !records.length) return;
+    var name = 'libros_' + stamp() + '_' + turnoSlug() + '.xlsx';
+    var blob = buildXlsx(exportCopy(records));
+    if (!blob) return;
+    download(name, blob);
+    if (opts.drive) sendToDrive(name, blob).then(function (ok) { if (ok) toast('Copia enviada a Drive.'); });
+  });
+
+  // Cierre de turno: export + envío a Drive y, solo si el envío se confirma y el usuario acepta, borrado.
+  var closing = false;
+  $('btnClose').addEventListener('click', function () {
+    if (closing || !turnoOk() || !records.length) return;
+    askYesNo('Cierre de turno', 'Va a proceder al cierre de turno. Se enviarán los datos y se borrarán si el envío es correcto. ¿Continuar?').then(function (yes) {
+      if (!yes) return;
+      closing = true; document.body.classList.add('busy');
+      var snapshot = records.slice();
+      var ids = {}; snapshot.forEach(function (r) { ids[r.id] = true; });
+      var name = 'libros_' + stamp() + '_' + turnoSlug() + '_Cierre.xlsx';
+      var blob = buildXlsx(exportCopy(snapshot));
+      if (!blob) { closing = false; document.body.classList.remove('busy'); return; }
+      download(name, blob); // copia de seguridad en Descargas
+      return sendToDrive(name, blob, true).then(function (ok) {
+        closing = false; document.body.classList.remove('busy');
+        if (!ok) { toast('Cierre NO enviado: los datos no se han borrado.'); return; }
+        return askYesNo('Cierre enviado', 'Cierre enviado correctamente. ¿Confirma borrado de datos?').then(function (del) {
+          if (!del) { toast('Datos conservados.'); return; }
+          records = records.filter(function (r) { return !ids[r.id]; });
+          lastId = null; selectedId = null; save(); renderLast(0); renderList();
+          toast('Datos borrados. Cierre de turno completado.');
+        });
+      });
+    });
   });
 
   // Borrar todo: dos pulsaciones y después un diálogo Sí / No (No es la opción por defecto).

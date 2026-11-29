@@ -64,6 +64,7 @@
   .turno input { width: 9.5rem; min-width: 0; padding: 7px 9px; border: 1.5px solid var(--line, #c9d6d4); border-radius: 8px; font: inherit; font-weight: 400; background: var(--card, #fff); color: inherit; }
   .turno input:placeholder-shown { border-color: #b3261e; }
   .turnomsg { margin: 4px 0 10px; font-weight: 600; }
+  body.busy { pointer-events: none; }
   body.noturno #view-entry, body.noturno #view-list { opacity: .4; pointer-events: none; }
   body.noturno nav.tabs { pointer-events: none; opacity: .6; }
   h1 { font-size: 1.25rem; margin: 0; letter-spacing: .01em; }
@@ -222,7 +223,7 @@
 <body>
 <div class="wrap">
   <header class="top">
-    <h1>Venta Feria <small class="ver">v2.2</small></h1>
+    <h1>Venta Feria <small class="ver">v2.3</small></h1>
     <label class="turno"><span>Turno</span><input type="text" id="turno" maxlength="40" autocomplete="off" placeholder="obligatorio" aria-label="Turno (obligatorio)"></label>
   </header>
 
@@ -284,10 +285,10 @@
     </div>
     <div class="toolbar">
       <button type="button" class="btn" id="btnMeta">Tit/Aut</button>
-      <button type="button" class="btn primary" id="btnFull">Exp.Full</button>
+      <button type="button" class="btn primary" id="btnFull">Export</button>
+      <button type="button" class="btn danger" id="btnClose">Cierre</button>
     </div>
     <p class="muted" id="pendingNote"></p>
-    <label class="opt"><input type="checkbox" id="optShare" checked> Compartir el Excel al exportar</label>
     <label class="opt"><input type="checkbox" id="optDrive" checked> Enviar una copia a Drive al exportar</label>
     <p class="muted" id="driveStatus"></p>
     <button type="button" class="btn" id="btnDriveRetry" hidden>Reintentar envío a Drive</button>
@@ -299,6 +300,15 @@
     <button type="button" class="btn danger small" id="btnClear" hidden>Borrar todos los registros</button>
   </section>
 </div>
+
+<dialog id="askDlg" aria-labelledby="askTitle">
+  <h2 id="askTitle"></h2>
+  <p id="askText"></p>
+  <div class="inline">
+    <button type="button" class="btn primary" id="askNo" autofocus style="flex:1">No</button>
+    <button type="button" class="btn danger" id="askYes" style="flex:1">Sí</button>
+  </div>
+</dialog>
 
 <dialog id="confirmClear" aria-labelledby="cTitle">
   <h2 id="cTitle">¿Borrar todos los registros?</h2>

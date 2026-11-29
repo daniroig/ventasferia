@@ -1,4 +1,4 @@
-var CACHE = 'libros-2-2';
+var CACHE = 'libros-2-3';
 var SHELL = ['./', 'index.html', 'app.js', 'lib.js', 'inventario.json', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', function (e) {
